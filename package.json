@@ -1,6 +1,6 @@
 {
   "name": "challenge-cardegall-backend",
-  "version": "0.6.0",
+  "version": "0.10.0",
   "description": "",
   "author": "",
   "private": true,
@@ -99,7 +99,8 @@
   },
   "pnpm": {
     "overrides": {
-      "multer": "^2.2.0"
+      "multer": "^2.2.0",
+      "deepmerge-ts": "^8.0.1"
     }
   }
 }
