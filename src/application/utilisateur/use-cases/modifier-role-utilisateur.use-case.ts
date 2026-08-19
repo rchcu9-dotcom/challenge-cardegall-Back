@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Utilisateur } from '../../../domain/utilisateur/entities/utilisateur.entity';
 import type { UtilisateurRepository } from '../../../domain/utilisateur/repositories/utilisateur.repository.interface';
 import { UTILISATEUR_REPOSITORY } from '../../../domain/shared/tokens';
@@ -18,6 +18,16 @@ export class ModifierRoleUtilisateurUseCase {
     const utilisateur = await this.utilisateurs.findById(id);
     if (!utilisateur) {
       throw new NotFoundException(`Utilisateur ${id} introuvable`);
+    }
+    const estDemotionAdmin = utilisateur.role === 'admin' && dto.role !== 'admin';
+    if (estDemotionAdmin) {
+      const tous = await this.utilisateurs.findAll();
+      const autresAdmins = tous.filter((u) => u.id !== id && u.role === 'admin');
+      if (autresAdmins.length === 0) {
+        throw new ConflictException(
+          'Impossible de retirer le rôle admin du dernier administrateur restant.',
+        );
+      }
     }
     return this.utilisateurs.updateRole(id, dto.role);
   }

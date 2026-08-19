@@ -75,6 +75,19 @@ jobs:
             --resource-group $RESOURCE_GROUP \
             --image $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG
 
+      - name: Purge old staging images (keep last 5)
+        run: |
+          TAGS=$(az acr repository show-tags --name $ACR_NAME --repository $IMAGE_NAME --orderby time_asc -o tsv | grep '^staging-' || true)
+          COUNT=$(echo "$TAGS" | grep -c . || true)
+          if [ "$COUNT" -gt 5 ]; then
+            echo "$TAGS" | head -n $((COUNT - 5)) | while read -r tag; do
+              [ -z "$tag" ] && continue
+              az acr repository delete --name $ACR_NAME --image "$IMAGE_NAME:$tag" --yes
+            done
+          else
+            echo "Nothing to purge ($COUNT staging tags)."
+          fi
+
       - name: Wait for container readiness
         env:
           API_BASE_URL: https://challenge-cardegall-back.proudcoast-98490a89.westeurope.azurecontainerapps.io
