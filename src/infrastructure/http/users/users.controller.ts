@@ -16,6 +16,7 @@ export class UsersController {
   ) {}
 
   @Get()
+  @RequireAdmin()
   async findAll(): Promise<UtilisateurDto[]> {
     const utilisateurs = await this.listerUtilisateursUseCase.execute();
     return utilisateurs.map(toUtilisateurDto);

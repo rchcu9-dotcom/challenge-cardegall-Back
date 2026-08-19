@@ -262,6 +262,45 @@ describe('AuthController — rate limiting GET /auth/google (limite = 10/min)', 
 });
 
 // ---------------------------------------------------------------------------
+// Section 5bis : POST /auth/dev-login ne doit jamais accorder le rôle admin
+// (régression bug "Élévation de privilège admin non authentifiée via
+// POST /auth/dev-login" — cf. docs/audit/2026-07-13-rapport.md)
+// ---------------------------------------------------------------------------
+
+describe('AuthController — POST /auth/dev-login ne peut jamais accorder le rôle admin', () => {
+  let app: INestApplication;
+  let mockRepo: jest.Mocked<UtilisateurRepository>;
+  const previousBootstrapEmail = process.env.ADMIN_BOOTSTRAP_EMAIL;
+
+  beforeAll(async () => {
+    process.env.ADMIN_BOOTSTRAP_EMAIL = 'admin-bootstrap@example.com';
+    mockRepo = buildMockRepo();
+    mockRepo.findByProviderId.mockResolvedValue(null);
+    mockRepo.save.mockImplementation((utilisateur) =>
+      Promise.resolve(utilisateur as Utilisateur),
+    );
+    app = await createTestApp(mockRepo);
+  });
+
+  afterAll(async () => {
+    process.env.ADMIN_BOOTSTRAP_EMAIL = previousBootstrapEmail;
+    await app.close();
+  });
+
+  it("crée un utilisateur 'membre' (pas admin) même avec l'email ADMIN_BOOTSTRAP_EMAIL, faute de preuve d'authentification réelle", async () => {
+    const res = await supertest(app.getHttpServer())
+      .post('/auth/dev-login')
+      .send({ email: 'admin-bootstrap@example.com', displayName: 'Attaquant' })
+      .set('Content-Type', 'application/json');
+
+    expect(res.status).toBe(201);
+    expect(mockRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'membre' }),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Section 5 : GET /auth/me — non-régression sous la limite globale (60/min)
 // ---------------------------------------------------------------------------
 

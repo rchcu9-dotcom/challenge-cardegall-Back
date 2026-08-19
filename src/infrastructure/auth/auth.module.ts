@@ -10,13 +10,31 @@ import { UsersModule } from '../http/users/users.module';
 import { AuthController } from './auth.controller';
 import { JwtAuthService } from './jwt-auth.service';
 
+/**
+ * Aucun secret de fallback : NODE_ENV n'est positionné nulle part explicitement sur les
+ * environnements réels (cf. Dockerfile, runner stage), donc un fallback conditionné à
+ * NODE_ENV === 'production' resterait silencieusement actif en production. JWT_SECRET est
+ * documenté comme obligatoire dans back/.env.example (local) et sur chaque environnement
+ * déployé — son absence doit faire échouer le démarrage plutôt que signer des tokens avec
+ * un secret connu et versionné dans le code source.
+ */
+function requireJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error(
+      "JWT_SECRET est requis (aucun secret de fallback) : positionnez cette variable d'environnement (cf. back/.env.example).",
+    );
+  }
+  return secret;
+}
+
 @Global()
 @Module({
   imports: [
     UsersModule,
     PassportModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'dev-secret-non-securise-a-changer',
+      secret: requireJwtSecret(),
       signOptions: {
         expiresIn: (process.env.JWT_EXPIRES_IN ||
           '7d') as `${number}${'d' | 'h' | 'm' | 's'}`,
