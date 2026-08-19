@@ -1,6 +1,7 @@
 import * as dotenv from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { Application } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
@@ -11,7 +12,7 @@ dotenv.config();
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  (app.getHttpAdapter().getInstance() as Application).set('trust proxy', 1);
 
   app.use(helmet());
 
