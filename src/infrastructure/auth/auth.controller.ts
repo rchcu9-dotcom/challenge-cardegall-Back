@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthGuard } from '@nestjs/passport';
 import { JwtService } from '@nestjs/jwt';
 import type { OAuthProfile } from '@rchcu9-dotcom/auth-passport-back';
@@ -33,12 +34,14 @@ export class AuthController {
     private readonly utilisateurRepository: UtilisateurRepository,
   ) {}
 
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Get('google')
   @UseGuards(GoogleConfiguredGuard, AuthGuard('google'))
   googleLogin(): void {
     // Passport redirige vers Google ; aucun corps de réponse à produire ici.
   }
 
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Get('google/callback')
   @UseGuards(GoogleConfiguredGuard, AuthGuard('google'))
   async googleCallback(
@@ -61,6 +64,7 @@ export class AuthController {
    * Connexion de secours pour tester l'application en local sans configurer de vrai
    * client OAuth Google. Désactivée par défaut en production (cf. ENABLE_DEV_LOGIN).
    */
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Post('dev-login')
   async devLogin(@Body() dto: DevLoginDto): Promise<{ token: string }> {
     if (
