@@ -54,6 +54,7 @@ export class AuthController {
       'google',
       profile.displayName,
       profile.email,
+      true,
     );
     const token = await this.signToken(utilisateur);
     const frontUrl = process.env.FRONT_URL ?? 'http://localhost:5183';
@@ -63,6 +64,11 @@ export class AuthController {
   /**
    * Connexion de secours pour tester l'application en local sans configurer de vrai
    * client OAuth Google. Désactivée par défaut en production (cf. ENABLE_DEV_LOGIN).
+   *
+   * Ne prouvant jamais la possession de l'email fourni, cette route ne doit JAMAIS
+   * pouvoir accorder le rôle admin (cf. bootstrap ADMIN_BOOTSTRAP_EMAIL réservé à
+   * googleCallback) — sans quoi n'importe qui connaissant l'email de bootstrap
+   * pourrait s'auto-élever admin sans authentification réelle.
    */
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Post('dev-login')
@@ -79,6 +85,7 @@ export class AuthController {
       'dev',
       dto.displayName,
       dto.email,
+      false,
     );
     const token = await this.signToken(utilisateur);
     return { token };
@@ -108,6 +115,7 @@ export class AuthController {
     provider: ProviderUtilisateur,
     displayName: string,
     email?: string,
+    allowAdminBootstrap = false,
   ): Promise<Utilisateur> {
     const now = new Date().toISOString();
     const existing =
@@ -115,7 +123,10 @@ export class AuthController {
     const bootstrapEmail = process.env.ADMIN_BOOTSTRAP_EMAIL;
     const role =
       existing?.role ??
-      (email && bootstrapEmail && email === bootstrapEmail
+      (allowAdminBootstrap &&
+      email &&
+      bootstrapEmail &&
+      email === bootstrapEmail
         ? 'admin'
         : 'membre');
 

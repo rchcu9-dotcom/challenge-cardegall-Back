@@ -69,10 +69,10 @@ describe('UsersController', () => {
     expect(result.role).toBe('admin');
   });
 
-  it("GET /users (findAll) n’est pas marque @RequireAdmin()", () => {
+  it('GET /users (findAll) est marque @RequireAdmin()', () => {
     const meta = Reflect.getMetadata(REQUIRE_ADMIN_KEY, UsersController.prototype.findAll);
 
-    expect(meta).toBeUndefined();
+    expect(meta).toBe(true);
   });
 
   it("PATCH /users/:id/role est marque @RequireAdmin()", () => {

@@ -1,13 +1,9 @@
-import * as dotenv from 'dotenv';
+import './env';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { Application } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
-
-// Load .env.local if present, fallback to .env
-dotenv.config({ path: '.env.local' });
-dotenv.config();
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
