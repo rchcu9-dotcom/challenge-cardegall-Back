@@ -33,7 +33,10 @@ describe('back/.env.staging.example — documentation de la bascule DATABASE_URL
   });
 
   it('ne committe aucun secret réel dans le commentaire (placeholder uniquement)', () => {
-    expect(content).not.toMatch(/KHHqFk4g29UY_De/);
+    const motsDePasseEnClair = [...content.matchAll(/mysql:\/\/[^:\s]+:([^@\s]+)@/g)]
+      .map((match) => match[1])
+      .filter((motDePasse) => !/^<.*>$/.test(motDePasse));
+    expect(motsDePasseEnClair).toEqual([]);
   });
 });
 
