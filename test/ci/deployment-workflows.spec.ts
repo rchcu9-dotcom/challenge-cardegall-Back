@@ -63,14 +63,80 @@ describe('back/.github/workflows/deploy-staging.yml', () => {
     expect(auditIndex).toBeLessThan(deployIndex);
   });
 
-  it('builds and pushes the Docker image to ACR before deploying to Container Apps', () => {
+  function readStep(name: string): string {
+    const start = workflow.indexOf(`- name: ${name}`);
+    if (start === -1) return '';
+    const next = workflow.indexOf('- name: ', start + 1);
+    return workflow.slice(start, next === -1 ? undefined : next);
+  }
+
+  it('builds and pushes the Docker image to ACR and GHCR before deploying to Container Apps', () => {
+    const loginIndex = workflow.indexOf('name: Login to GHCR');
     const buildIndex = workflow.indexOf('name: Build Docker image');
     const pushIndex = workflow.indexOf('name: Push Docker image');
     const deployIndex = workflow.indexOf('name: Deploy to Azure Container Apps');
+    const verifyIndex = workflow.indexOf('name: Verify deployed revision');
+    const readyIndex = workflow.indexOf('name: Wait for container readiness');
 
-    expect(buildIndex).toBeGreaterThan(-1);
+    expect(loginIndex).toBeGreaterThan(-1);
+    expect(buildIndex).toBeGreaterThan(loginIndex);
     expect(pushIndex).toBeGreaterThan(buildIndex);
     expect(deployIndex).toBeGreaterThan(pushIndex);
+    expect(verifyIndex).toBeGreaterThan(deployIndex);
+    expect(readyIndex).toBeGreaterThan(verifyIndex);
+
+    const push = readStep('Push Docker image');
+    expect(push).toContain('docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
+    expect(push).toContain('docker push $GHCR_IMAGE:$TAG');
+  });
+
+  it('targets a lowercase GHCR image and logs in with the run token', () => {
+    expect(workflow).toMatch(
+      /^ {2}GHCR_IMAGE: ghcr\.io\/rchcu9-dotcom\/challenge-cardegall-back\r?$/m,
+    );
+    expect(workflow).toMatch(
+      /build-and-deploy:[\s\S]*?permissions:\s*\n\s*contents: read\s*\n\s*packages: write/,
+    );
+
+    const login = readStep('Login to GHCR');
+    expect(login).toContain('uses: docker/login-action@v3');
+    expect(login).toContain('registry: ghcr.io');
+    expect(login).toContain('password: ${{ secrets.GITHUB_TOKEN }}');
+  });
+
+  it('builds a single image without attestation, linked to its repository', () => {
+    const build = readStep('Build Docker image');
+
+    expect(build.match(/docker build/g)).toHaveLength(1);
+    expect(build).toContain('--provenance=false');
+    expect(build).toContain(
+      '--label org.opencontainers.image.source=https://github.com/${{ github.repository }}',
+    );
+    expect(build).toContain('-t $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
+    expect(build).toContain('-t $GHCR_IMAGE:$TAG');
+    expect(build).toContain('--secret id=node_auth_token,env=NODE_AUTH_TOKEN');
+  });
+
+  it('keeps deploying the ACR image while GHCR is only pushed', () => {
+    const deploy = readStep('Deploy to Azure Container Apps');
+
+    expect(deploy).toContain('--image $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
+    expect(deploy).not.toContain('GHCR_IMAGE');
+    expect(readStep('Verify deployed revision')).toContain(
+      'DEPLOY_IMAGE: ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ env.TAG }}',
+    );
+  });
+
+  it('fails the run unless the latest revision is healthy with the deployed image', () => {
+    const verify = readStep('Verify deployed revision');
+
+    expect(verify).toContain('--query properties.latestRevisionName');
+    expect(verify).not.toContain('latestReadyRevisionName');
+    expect(verify).toContain(
+      'if [ "$IMAGE" = "$DEPLOY_IMAGE" ] && [ "$PROVISIONING" = "Provisioned" ] && [ "$HEALTH" = "Healthy" ] && [ "$ACTIVE" = "true" ]; then',
+    );
+    expect(verify.match(/exit 0/g)).toHaveLength(1);
+    expect(verify.trimEnd().endsWith('exit 1')).toBe(true);
   });
 
   it('checks the /health endpoint after deployment', () => {
