@@ -6,8 +6,6 @@ on:
   workflow_dispatch:
 
 env:
-  ACR_NAME: acrcardegall
-  ACR_LOGIN_SERVER: acrcardegall.azurecr.io
   GHCR_IMAGE: ghcr.io/rchcu9-dotcom/challenge-cardegall-back
   IMAGE_NAME: challenge-cardegall-back
   CONTAINER_APP_NAME: challenge-cardegall-back
@@ -58,9 +56,6 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Login to ACR
-        run: az acr login --name $ACR_NAME
-
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -76,24 +71,21 @@ jobs:
             --secret id=node_auth_token,env=NODE_AUTH_TOKEN \
             --provenance=false \
             --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
-            -t $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG \
             -t $GHCR_IMAGE:$TAG .
 
       - name: Push Docker image
-        run: |
-          docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG
-          docker push $GHCR_IMAGE:$TAG
+        run: docker push $GHCR_IMAGE:$TAG
 
       - name: Deploy to Azure Container Apps
         run: |
           az containerapp update \
             --name $CONTAINER_APP_NAME \
             --resource-group $RESOURCE_GROUP \
-            --image $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG
+            --image $GHCR_IMAGE:$TAG
 
       - name: Verify deployed revision
         env:
-          DEPLOY_IMAGE: ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ env.TAG }}
+          DEPLOY_IMAGE: ${{ env.GHCR_IMAGE }}:${{ env.TAG }}
         run: |
           echo "Expected image: $DEPLOY_IMAGE"
           for i in {1..20}; do
@@ -118,19 +110,6 @@ jobs:
           echo "Revision did not become healthy with the expected image in time."
           exit 1
 
-      - name: Purge old staging images (keep last 5)
-        run: |
-          TAGS=$(az acr repository show-tags --name $ACR_NAME --repository $IMAGE_NAME --orderby time_asc -o tsv | grep '^staging-' || true)
-          COUNT=$(echo "$TAGS" | grep -c . || true)
-          if [ "$COUNT" -gt 5 ]; then
-            echo "$TAGS" | head -n $((COUNT - 5)) | while read -r tag; do
-              [ -z "$tag" ] && continue
-              az acr repository delete --name $ACR_NAME --image "$IMAGE_NAME:$tag" --yes
-            done
-          else
-            echo "Nothing to purge ($COUNT staging tags)."
-          fi
-
       - name: Wait for container readiness
         env:
           API_BASE_URL: https://challenge-cardegall-back.proudcoast-98490a89.westeurope.azurecontainerapps.io
@@ -148,3 +127,10 @@ jobs:
             fi
             sleep 25
           done
+
+      - name: Purge old GHCR versions (keep last 3)
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ env.IMAGE_NAME }}
+          package-type: container
+          min-versions-to-keep: 3

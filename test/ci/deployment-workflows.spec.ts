@@ -70,7 +70,7 @@ describe('back/.github/workflows/deploy-staging.yml', () => {
     return workflow.slice(start, next === -1 ? undefined : next);
   }
 
-  it('builds and pushes the Docker image to ACR and GHCR before deploying to Container Apps', () => {
+  it('builds and pushes the Docker image to GHCR before deploying to Container Apps', () => {
     const loginIndex = workflow.indexOf('name: Login to GHCR');
     const buildIndex = workflow.indexOf('name: Build Docker image');
     const pushIndex = workflow.indexOf('name: Push Docker image');
@@ -86,8 +86,15 @@ describe('back/.github/workflows/deploy-staging.yml', () => {
     expect(readyIndex).toBeGreaterThan(verifyIndex);
 
     const push = readStep('Push Docker image');
-    expect(push).toContain('docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
+    expect(push.match(/docker push/g)).toHaveLength(1);
     expect(push).toContain('docker push $GHCR_IMAGE:$TAG');
+  });
+
+  it('no longer references the Azure Container Registry', () => {
+    expect(workflow).not.toContain('azurecr.io');
+    expect(workflow).not.toContain('az acr');
+    expect(workflow).not.toContain('ACR_');
+    expect(workflow).toMatch(/name: Azure Login/);
   });
 
   it('targets a lowercase GHCR image and logs in with the run token', () => {
@@ -112,18 +119,17 @@ describe('back/.github/workflows/deploy-staging.yml', () => {
     expect(build).toContain(
       '--label org.opencontainers.image.source=https://github.com/${{ github.repository }}',
     );
-    expect(build).toContain('-t $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
+    expect(build.match(/ -t /g)).toHaveLength(1);
     expect(build).toContain('-t $GHCR_IMAGE:$TAG');
     expect(build).toContain('--secret id=node_auth_token,env=NODE_AUTH_TOKEN');
   });
 
-  it('keeps deploying the ACR image while GHCR is only pushed', () => {
-    const deploy = readStep('Deploy to Azure Container Apps');
-
-    expect(deploy).toContain('--image $ACR_LOGIN_SERVER/$IMAGE_NAME:$TAG');
-    expect(deploy).not.toContain('GHCR_IMAGE');
+  it('deploys the GHCR image and expects it on the revision', () => {
+    expect(readStep('Deploy to Azure Container Apps')).toContain(
+      '--image $GHCR_IMAGE:$TAG',
+    );
     expect(readStep('Verify deployed revision')).toContain(
-      'DEPLOY_IMAGE: ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ env.TAG }}',
+      'DEPLOY_IMAGE: ${{ env.GHCR_IMAGE }}:${{ env.TAG }}',
     );
   });
 
@@ -142,6 +148,21 @@ describe('back/.github/workflows/deploy-staging.yml', () => {
   it('checks the /health endpoint after deployment', () => {
     expect(workflow).toMatch(/name: Wait for container readiness/);
     expect(workflow).toMatch(/\/health/);
+  });
+
+  it('keeps only the last 3 GHCR versions, as the very last step', () => {
+    const purge = readStep('Purge old GHCR versions (keep last 3)');
+    const readyIndex = workflow.indexOf('name: Wait for container readiness');
+    const purgeIndex = workflow.indexOf('name: Purge old GHCR versions');
+
+    expect(purge).toContain('uses: actions/delete-package-versions@v5');
+    expect(purge).toContain('package-name: ${{ env.IMAGE_NAME }}');
+    expect(purge).toContain('package-type: container');
+    expect(purge).toMatch(/min-versions-to-keep: 3\s*$/);
+    expect(workflow).toMatch(/^ {2}IMAGE_NAME: challenge-cardegall-back\r?$/m);
+    expect(purgeIndex).toBeGreaterThan(readyIndex);
+    expect(workflow.indexOf('- name: ', purgeIndex)).toBe(-1);
+    expect(workflow).not.toContain('keep last 5');
   });
 });
 
