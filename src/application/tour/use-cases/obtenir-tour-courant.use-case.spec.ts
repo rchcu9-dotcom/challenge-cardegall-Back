@@ -117,13 +117,14 @@ describe('ObtenirTourCourantUseCase', () => {
     await expect(useCase.execute()).rejects.toThrow(NotFoundException);
   });
 
-  it('retourne le tour courant, ses matchs et le classement calculé sur les équipes non retirées', async () => {
+  it('retourne le tour courant, ses matchs et le classement calculé sur les seules équipes enrôlées ou engagées', async () => {
     const tour = buildTour();
     const matches = [buildMatch({ id: 'match-1' }), buildMatch({ id: 'match-2', estBye: true, equipeBId: null, statut: 'termine' })];
     const equipes = [
-      buildEquipe({ id: 'equipe-1', statut: 'inscrite' }),
+      buildEquipe({ id: 'equipe-1', statut: 'engagee' }),
       buildEquipe({ id: 'equipe-2', statut: 'retiree' }),
-      buildEquipe({ id: 'equipe-3', statut: 'engagee' }),
+      buildEquipe({ id: 'equipe-en-retard', statut: 'enrolee' }),
+      buildEquipe({ id: 'equipe-absente', statut: 'inscrite' }),
     ];
     const tousLesMatchs = [...matches, buildMatch({ id: 'match-3', tourId: 'tour-0' })];
     const classement = [buildClassementEntry({ equipeId: 'equipe-1', rang: 1 })];
@@ -142,7 +143,7 @@ describe('ObtenirTourCourantUseCase', () => {
     expect(result.classement).toEqual(classement);
     expect(matchRepository.findByTour).toHaveBeenCalledWith('tour-1');
 
-    // Équipes filtrées : seules les équipes non "retiree" sont transmises au ClassementService.
+    // L'équipe retirée et l'équipe absente (jamais enrôlée) sont exclues ; la retardataire enrôlée est conservée.
     expect(classementService.calculer).toHaveBeenCalledWith(
       [equipes[0], equipes[2]],
       tousLesMatchs,

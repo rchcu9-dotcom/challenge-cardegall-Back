@@ -8,6 +8,7 @@ import {
 import { randomUUID } from 'crypto';
 import { DemarrerPhaseFinaleUseCase } from '../../finale/use-cases/demarrer-phase-finale.use-case';
 import type { ClassementService } from '../../../domain/classement/services/classement.service';
+import { participeAuTournoi } from '../../../domain/equipe/entities/equipe.entity';
 import type { EquipeRepository } from '../../../domain/equipe/repositories/equipe.repository.interface';
 import { Match } from '../../../domain/match/entities/match.entity';
 import type { MatchRepository } from '../../../domain/match/repositories/match.repository.interface';
@@ -75,9 +76,7 @@ export class TerminerTourUseCase {
     await this.tourRepository.save({ ...tourCourant, statut: 'termine' });
 
     const toutesEquipes = await this.equipeRepository.findAll();
-    const equipes = toutesEquipes.filter(
-      (equipe) => equipe.statut !== 'retiree',
-    );
+    const equipes = toutesEquipes.filter(participeAuTournoi);
     const tousLesMatchs = await this.matchRepository.findAll();
     const classementFinal = this.classementService.calculer(
       equipes,

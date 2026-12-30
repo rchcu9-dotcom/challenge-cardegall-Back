@@ -9,6 +9,8 @@ import type { AppariementService } from '../../../domain/tour/services/apparieme
 import type { CycleTournoiRepository } from '../../../domain/tour/repositories/cycle-tournoi.repository.interface';
 import type { PlanningService } from '../../../domain/planning/services/planning.service';
 import type { ClockPort } from '../../../domain/shared/ports/clock.port';
+import { ClassementNaiveService } from '../../../domain/classement/services/classement-naive.service';
+import { AppariementSuisseService } from '../../../domain/tour/services/appariement-suisse.service';
 import { Equipe } from '../../../domain/equipe/entities/equipe.entity';
 import { Match } from '../../../domain/match/entities/match.entity';
 import { Tour } from '../../../domain/tour/entities/tour.entity';
@@ -54,7 +56,7 @@ function buildEquipe(overrides: Partial<Equipe> = {}): Equipe {
     capitaineUserId: 'demo-dsi',
     nbJoueursApprox: 10,
     nbFemininesEnvisage: 3,
-    statut: 'inscrite',
+    statut: 'engagee',
     dateInscription: '2026-06-13T00:00:00.000Z',
     ...overrides,
   };
@@ -185,7 +187,7 @@ describe('TerminerTourUseCase', () => {
         buildMatch({ id: 'match-2', statut: 'termine' }),
       ];
       const equipes = [
-        buildEquipe({ id: 'equipe-1', statut: 'inscrite' }),
+        buildEquipe({ id: 'equipe-1', statut: 'engagee' }),
         buildEquipe({ id: 'equipe-2', statut: 'retiree' }),
       ];
       const classement = [
@@ -210,7 +212,7 @@ describe('TerminerTourUseCase', () => {
         expect.objectContaining({ id: 'tour-1', statut: 'termine' }),
       );
 
-      // Classement calculé sur les équipes non retirées uniquement
+      // Classement calculé sur les équipes enrôlées ou engagées uniquement
       expect(classementService.calculer).toHaveBeenCalledWith([equipes[0]], matches);
 
       // Appariement basé sur le classement, l'historique becot du tour courant et l'historique des matchs
@@ -278,7 +280,7 @@ describe('TerminerTourUseCase', () => {
         buildMatch({ id: 'match-tour-0', tourId: 'tour-0', statut: 'termine' }),
         ...matchesTourCourant,
       ];
-      const equipes = [buildEquipe({ id: 'equipe-1', statut: 'inscrite' })];
+      const equipes = [buildEquipe({ id: 'equipe-1', statut: 'engagee' })];
       const classement = [buildClassementEntry({ equipeId: 'equipe-1', rang: 1 })];
 
       tourRepository.findCurrent.mockResolvedValue(tourCourant);
@@ -428,6 +430,74 @@ describe('TerminerTourUseCase', () => {
       expect(result.action).toBe('nouveau_tour');
       if (result.action === 'nouveau_tour') {
         expect(result.tour.parametres).toEqual(parametresOverride);
+      }
+    });
+  });
+
+  describe('équipe absente et équipe en retard (classement et appariement réels)', () => {
+    const matchTour1 = buildMatch({
+      equipeAId: 'equipe-1',
+      equipeBId: 'equipe-2',
+      statut: 'termine',
+      scoreA: 2,
+      scoreB: 1,
+    });
+    const engagees = [
+      buildEquipe({ id: 'equipe-1', statut: 'engagee' }),
+      buildEquipe({ id: 'equipe-2', statut: 'engagee' }),
+    ];
+    const absente = buildEquipe({ id: 'equipe-absente', statut: 'inscrite' });
+    const enRetard = buildEquipe({ id: 'equipe-en-retard', statut: 'enrolee' });
+
+    beforeEach(() => {
+      const classementReel = new ClassementNaiveService();
+      const appariementReel = new AppariementSuisseService();
+      classementService.calculer.mockImplementation((equipes, matches) =>
+        classementReel.calculer(equipes, matches),
+      );
+      appariementService.genererAppariements.mockImplementation((classement, becots, historique) =>
+        appariementReel.genererAppariements(classement, becots, historique),
+      );
+      tourRepository.findCurrent.mockResolvedValue(buildTour());
+      matchRepository.findByTour.mockResolvedValue([matchTour1]);
+      matchRepository.findAll.mockResolvedValue([matchTour1]);
+    });
+
+    async function equipesDuTour2(): Promise<string[]> {
+      const result = await useCase.execute('nouveau_tour');
+      if (result.action !== 'nouveau_tour') {
+        throw new Error('nouveau_tour attendu');
+      }
+      return result.matches
+        .flatMap((match) => [match.equipeAId, match.equipeBId])
+        .filter((id): id is string => id !== null)
+        .sort();
+    }
+
+    it("n'apparie pas au tour 2 (ni match, ni bye) une équipe restée inscrite", async () => {
+      equipeRepository.findAll.mockResolvedValue([...engagees, absente]);
+
+      expect(await equipesDuTour2()).toEqual(['equipe-1', 'equipe-2']);
+    });
+
+    it('intègre au tour 2 une équipe en retard enrôlée, sans match au tour 1', async () => {
+      equipeRepository.findAll.mockResolvedValue([...engagees, absente, enRetard]);
+
+      expect(await equipesDuTour2()).toEqual(['equipe-1', 'equipe-2', 'equipe-en-retard']);
+    });
+
+    it("exclut l'équipe absente du classement final et y garde l'équipe en retard", async () => {
+      equipeRepository.findAll.mockResolvedValue([...engagees, absente, enRetard]);
+
+      const result = await useCase.execute('phase_finale');
+
+      expect(result.action).toBe('phase_finale');
+      if (result.action === 'phase_finale') {
+        expect(result.classementFinal.map((entry) => entry.equipeId).sort()).toEqual([
+          'equipe-1',
+          'equipe-2',
+          'equipe-en-retard',
+        ]);
       }
     });
   });

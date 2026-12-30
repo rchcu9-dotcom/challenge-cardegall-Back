@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { participeAuTournoi } from '../../../domain/equipe/entities/equipe.entity';
 import type { EquipeRepository } from '../../../domain/equipe/repositories/equipe.repository.interface';
 import type { MatchRepository } from '../../../domain/match/repositories/match.repository.interface';
 import {
@@ -33,9 +34,7 @@ export class ObtenirTourCourantUseCase {
 
     const matches = await this.matchRepository.findByTour(tour.id);
     const toutesEquipes = await this.equipeRepository.findAll();
-    const equipes = toutesEquipes.filter(
-      (equipe) => equipe.statut !== 'retiree',
-    );
+    const equipes = toutesEquipes.filter(participeAuTournoi);
     const tousLesMatchs = await this.matchRepository.findAll();
 
     const classement = this.classementService.calculer(equipes, tousLesMatchs);

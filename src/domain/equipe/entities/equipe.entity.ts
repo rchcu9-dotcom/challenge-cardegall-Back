@@ -21,3 +21,12 @@ export interface Equipe {
   /** ISO 8601 */
   dateEnrolement?: string;
 }
+
+/**
+ * Vrai si l'équipe s'est présentée le jour J, donc prise en compte dans le
+ * classement et l'appariement. Une retardataire enrôlée après le calcul du
+ * Tour n°1 (`enrolee`) participe ; une équipe seulement `inscrite` non.
+ */
+export function participeAuTournoi(equipe: Equipe): boolean {
+  return equipe.statut === 'enrolee' || equipe.statut === 'engagee';
+}
