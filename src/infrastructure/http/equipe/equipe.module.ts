@@ -26,9 +26,12 @@ import { EquipePrismaRepository } from '../../persistence/prisma/equipe.prisma.r
 import { MatchPrismaRepository } from '../../persistence/prisma/match.prisma.repository';
 import { TourPrismaRepository } from '../../persistence/prisma/tour.prisma.repository';
 import { SystemClock } from '../../shared/system-clock.adapter';
+import { AdminDetectorService } from '../shared/admin-detector.service';
+import { UsersModule } from '../users/users.module';
 import { EquipeController } from './equipe.controller';
 
 @Module({
+  imports: [UsersModule],
   controllers: [EquipeController],
   providers: [
     InscrireEquipeUseCase,
@@ -39,6 +42,7 @@ import { EquipeController } from './equipe.controller';
     DecloturerEnrolementsUseCase,
     CalculerPlanningProvisoireUseCase,
     PremierTourService,
+    AdminDetectorService,
     { provide: EQUIPE_REPOSITORY, useClass: EquipePrismaRepository },
     {
       provide: ENROLEMENT_STATE_REPOSITORY,

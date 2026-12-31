@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Request } from 'express';
 import { EquipeController } from './equipe.controller';
 import { InscrireEquipeUseCase } from '../../../application/equipe/use-cases/inscrire-equipe.use-case';
 import { ListerEquipesUseCase } from '../../../application/equipe/use-cases/lister-equipes.use-case';
@@ -8,6 +9,7 @@ import { CalculerPlanningProvisoireUseCase } from '../../../application/equipe/u
 import { CloturerEnrolementsUseCase } from '../../../application/equipe/use-cases/cloturer-enrolements.use-case';
 import { DecloturerEnrolementsUseCase } from '../../../application/equipe/use-cases/decloturer-enrolements.use-case';
 import { ENROLEMENT_STATE_REPOSITORY, EQUIPE_REPOSITORY } from '../../../domain/shared/tokens';
+import { AdminDetectorService } from '../shared/admin-detector.service';
 import type { EquipeRepository } from '../../../domain/equipe/repositories/equipe.repository.interface';
 import type { EnrolementStateRepository } from '../../../domain/equipe/repositories/enrolement-state.repository.interface';
 import { Equipe } from '../../../domain/equipe/entities/equipe.entity';
@@ -99,6 +101,7 @@ describe('EquipeController', () => {
         },
         { provide: EQUIPE_REPOSITORY, useValue: equipeRepository },
         { provide: ENROLEMENT_STATE_REPOSITORY, useValue: enrolementStateRepository },
+        { provide: AdminDetectorService, useValue: { isAdmin: jest.fn().mockResolvedValue(false) } },
       ],
     }).compile();
 
@@ -108,7 +111,7 @@ describe('EquipeController', () => {
   it('GET /equipes délègue à ListerEquipesUseCase et retourne des EquipeDto', async () => {
     listerEquipesUseCase.execute.mockResolvedValue([buildEquipe()]);
 
-    const result = await controller.findAll();
+    const result = await controller.findAll({ headers: {} } as Request);
 
     expect(listerEquipesUseCase.execute).toHaveBeenCalledTimes(1);
     expect(result).toEqual([buildEquipe()]);
@@ -150,7 +153,7 @@ describe('EquipeController', () => {
     });
     equipeRepository.findAll.mockResolvedValue([enrolee, inscrite, engagee]);
 
-    const result = await controller.findEnrolees();
+    const result = await controller.findEnrolees({ headers: {} } as Request);
 
     expect(equipeRepository.findAll).toHaveBeenCalledTimes(1);
     expect(result).toEqual([engagee, enrolee]);

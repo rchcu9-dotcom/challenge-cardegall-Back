@@ -16,6 +16,7 @@ import {
 } from '../../../domain/shared/tokens';
 import type { ProviderUtilisateur } from '../../../domain/utilisateur/entities/utilisateur.entity';
 import type { UtilisateurRepository } from '../../../domain/utilisateur/repositories/utilisateur.repository.interface';
+import { extractBearer } from './extract-bearer';
 import { REQUIRE_ADMIN_KEY } from './require-admin.decorator';
 
 @Injectable()
@@ -34,7 +35,7 @@ export class AdminGuard implements CanActivate {
     );
     if (!requireAdmin) return true;
 
-    const token = this.extractBearer(context);
+    const token = extractBearer(context.switchToHttp().getRequest<Request>());
     if (!token) throw new UnauthorizedException();
 
     const payload = await this.authService.validateToken(token);
@@ -69,13 +70,5 @@ export class AdminGuard implements CanActivate {
       (await this.utilisateurRepository.findByProviderId(payload.uid));
     if (!user || user.role !== 'admin') throw new ForbiddenException();
     return true;
-  }
-
-  private extractBearer(context: ExecutionContext): string | null {
-    const request = context.switchToHttp().getRequest<Request>();
-    const authorization = request.headers['authorization'];
-    if (!authorization || !authorization.startsWith('Bearer ')) return null;
-    const token = authorization.slice(7).trim();
-    return token || null;
   }
 }
